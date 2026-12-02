@@ -75,6 +75,31 @@ Optional:
 
 - `inspection_level` — for `AWSManagedRulesBotControlRuleSet` only (`COMMON` or `TARGETED`; default `COMMON` in the module)
 - `rules_override_to_count` — list of rule names inside the group to override to **count** only
+- `scope_down_exclude_ip_set_key` — key of an `ip_prefix_sets` entry. The group **skips** requests from those IPs (scope-down is `NOT <ip set>`); every other rule still inspects them. Handles IPv4-only, IPv6-only, or both (via `or_statement`).
+- `scope_down_forwarded_ip_config` — optional `{ header_name, fallback_behavior, position }` to match the IP set against a header instead of the source IP. Use `fallback_behavior = "NO_MATCH"` so a missing header means the group still inspects the request. Behind Cloudflare prefer `CF-Connecting-IP` over `X-Forwarded-For`, which clients can spoof.
+
+Example: exempt a payment provider from Bot Control only.
+
+```hcl
+ip_prefix_sets = {
+  payment_providers = { ipv4_prefixes = ["203.0.113.0/24"] }
+}
+
+aws_managed_waf_rule_groups = [
+  {
+    name                          = "AWSManagedRulesBotControlRuleSet"
+    priority                      = 3
+    action                        = "none"
+    inspection_level              = "COMMON"
+    scope_down_exclude_ip_set_key = "payment_providers"
+    scope_down_forwarded_ip_config = {
+      header_name       = "CF-Connecting-IP"
+      fallback_behavior = "NO_MATCH"
+      position          = "FIRST"
+    }
+  },
+]
+```
 
 ### Custom managed rule groups (ARNs)
 

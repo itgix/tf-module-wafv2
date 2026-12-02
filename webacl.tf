@@ -68,6 +68,75 @@ resource "aws_wafv2_web_acl" "wafv2_web_acl" {
               }
             }
           }
+
+          # Optional: skip this group for IPs in ip_prefix_sets[scope_down_exclude_ip_set_key]
+          # (scope-down = NOT (ip set)). Other rule groups still inspect these requests.
+          dynamic "scope_down_statement" {
+            for_each = contains(keys(local.managed_group_scope_down), "${rule.value.name}-${rule.value.priority}") ? [local.managed_group_scope_down["${rule.value.name}-${rule.value.priority}"]] : []
+            iterator = sd
+
+            content {
+              not_statement {
+                statement {
+                  dynamic "ip_set_reference_statement" {
+                    for_each = sd.value.has_v4 && !sd.value.has_v6 ? [1] : []
+                    content {
+                      arn = aws_wafv2_ip_set.prefix_ipv4[sd.value.ip_set_key].arn
+                      dynamic "ip_set_forwarded_ip_config" {
+                        for_each = sd.value.forwarded_ip_config != null ? [sd.value.forwarded_ip_config] : []
+                        content {
+                          header_name       = ip_set_forwarded_ip_config.value.header_name
+                          fallback_behavior = ip_set_forwarded_ip_config.value.fallback_behavior
+                          position          = ip_set_forwarded_ip_config.value.position
+                        }
+                      }
+                    }
+                  }
+
+                  dynamic "ip_set_reference_statement" {
+                    for_each = sd.value.has_v6 && !sd.value.has_v4 ? [1] : []
+                    content {
+                      arn = aws_wafv2_ip_set.prefix_ipv6[sd.value.ip_set_key].arn
+                      dynamic "ip_set_forwarded_ip_config" {
+                        for_each = sd.value.forwarded_ip_config != null ? [sd.value.forwarded_ip_config] : []
+                        content {
+                          header_name       = ip_set_forwarded_ip_config.value.header_name
+                          fallback_behavior = ip_set_forwarded_ip_config.value.fallback_behavior
+                          position          = ip_set_forwarded_ip_config.value.position
+                        }
+                      }
+                    }
+                  }
+
+                  dynamic "or_statement" {
+                    for_each = sd.value.has_v4 && sd.value.has_v6 ? [1] : []
+                    content {
+                      dynamic "statement" {
+                        for_each = [
+                          { arn = aws_wafv2_ip_set.prefix_ipv4[sd.value.ip_set_key].arn },
+                          { arn = aws_wafv2_ip_set.prefix_ipv6[sd.value.ip_set_key].arn },
+                        ]
+                        iterator = sd_branch
+                        content {
+                          ip_set_reference_statement {
+                            arn = sd_branch.value.arn
+                            dynamic "ip_set_forwarded_ip_config" {
+                              for_each = sd.value.forwarded_ip_config != null ? [sd.value.forwarded_ip_config] : []
+                              content {
+                                header_name       = ip_set_forwarded_ip_config.value.header_name
+                                fallback_behavior = ip_set_forwarded_ip_config.value.fallback_behavior
+                                position          = ip_set_forwarded_ip_config.value.position
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
 
