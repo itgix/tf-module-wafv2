@@ -68,6 +68,33 @@ resource "aws_wafv2_web_acl" "wafv2_web_acl" {
               }
             }
           }
+
+          # Optional: skip this group for the excluded IP sets (scope-down = NOT ip set).
+          # Input shape (single IP set):
+          #   scope_down_statement.not_statement.statement.ip_set_reference_statement.{arn, ip_set_forwarded_ip_config}
+          dynamic "scope_down_statement" {
+            for_each = try([rule.value.scope_down_statement.not_statement.statement.ip_set_reference_statement], [])
+            iterator = sd
+
+            content {
+              not_statement {
+                statement {
+                  ip_set_reference_statement {
+                    arn = sd.value.arn
+
+                    dynamic "ip_set_forwarded_ip_config" {
+                      for_each = try([sd.value.ip_set_forwarded_ip_config], [])
+                      content {
+                        header_name       = ip_set_forwarded_ip_config.value.header_name
+                        fallback_behavior = ip_set_forwarded_ip_config.value.fallback_behavior
+                        position          = ip_set_forwarded_ip_config.value.position
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
 

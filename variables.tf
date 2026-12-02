@@ -60,8 +60,19 @@ variable "waf_default_action" {
 }
 
 variable "aws_managed_waf_rule_groups" {
-  type    = any
-  default = []
+  type        = any
+  default     = []
+  description = <<-EOT
+    AWS managed rule groups. Each element: name, priority, action ("none" or "count"); optional:
+      - inspection_level / enable_machine_learning (AWSManagedRulesBotControlRuleSet only)
+      - rules_override_to_count (list of rule names to override to count)
+      - scope_down_statement: skip the group for one IP set (scope-down = NOT ip set). Only this exact shape
+        is read; any other content is ignored:
+          not_statement.statement.ip_set_reference_statement.arn
+          not_statement.statement.ip_set_reference_statement.ip_set_forwarded_ip_config  (optional:
+            header_name, fallback_behavior, position - match a header such as X-Forwarded-For instead of
+            the source IP; use NO_MATCH so a missing header means the group still inspects the request)
+  EOT
 }
 
 variable "custom_managed_waf_rule_groups" {
