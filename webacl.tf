@@ -70,48 +70,24 @@ resource "aws_wafv2_web_acl" "wafv2_web_acl" {
           }
 
           # Optional: skip this group for the excluded IP sets (scope-down = NOT ip set).
-          # Other rule groups still inspect these requests. See locals.tf (managed_group_scope_down).
+          # Input shape (single IP set):
+          #   scope_down_statement.not_statement.statement.ip_set_reference_statement.{arn, ip_set_forwarded_ip_config}
           dynamic "scope_down_statement" {
-            for_each = contains(keys(local.managed_group_scope_down), "${rule.value.name}-${rule.value.priority}") ? [local.managed_group_scope_down["${rule.value.name}-${rule.value.priority}"]] : []
+            for_each = try([rule.value.scope_down_statement.not_statement.statement.ip_set_reference_statement], [])
             iterator = sd
 
             content {
               not_statement {
                 statement {
-                  dynamic "ip_set_reference_statement" {
-                    for_each = length(sd.value.arns) == 1 ? sd.value.arns : []
-                    content {
-                      arn = ip_set_reference_statement.value
-                      dynamic "ip_set_forwarded_ip_config" {
-                        for_each = sd.value.forwarded_ip_config != null ? [sd.value.forwarded_ip_config] : []
-                        content {
-                          header_name       = ip_set_forwarded_ip_config.value.header_name
-                          fallback_behavior = ip_set_forwarded_ip_config.value.fallback_behavior
-                          position          = ip_set_forwarded_ip_config.value.position
-                        }
-                      }
-                    }
-                  }
+                  ip_set_reference_statement {
+                    arn = sd.value.arn
 
-                  dynamic "or_statement" {
-                    for_each = length(sd.value.arns) > 1 ? [1] : []
-                    content {
-                      dynamic "statement" {
-                        for_each = sd.value.arns
-                        iterator = sd_branch
-                        content {
-                          ip_set_reference_statement {
-                            arn = sd_branch.value
-                            dynamic "ip_set_forwarded_ip_config" {
-                              for_each = sd.value.forwarded_ip_config != null ? [sd.value.forwarded_ip_config] : []
-                              content {
-                                header_name       = ip_set_forwarded_ip_config.value.header_name
-                                fallback_behavior = ip_set_forwarded_ip_config.value.fallback_behavior
-                                position          = ip_set_forwarded_ip_config.value.position
-                              }
-                            }
-                          }
-                        }
+                    dynamic "ip_set_forwarded_ip_config" {
+                      for_each = try([sd.value.ip_set_forwarded_ip_config], [])
+                      content {
+                        header_name       = ip_set_forwarded_ip_config.value.header_name
+                        fallback_behavior = ip_set_forwarded_ip_config.value.fallback_behavior
+                        position          = ip_set_forwarded_ip_config.value.position
                       }
                     }
                   }

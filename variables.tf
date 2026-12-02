@@ -60,29 +60,19 @@ variable "waf_default_action" {
 }
 
 variable "aws_managed_waf_rule_groups" {
-  type    = any
-  default = []
+  type        = any
+  default     = []
   description = <<-EOT
     AWS managed rule groups. Each element: name, priority, action ("none" or "count"); optional:
       - inspection_level / enable_machine_learning (AWSManagedRulesBotControlRuleSet only)
       - rules_override_to_count (list of rule names to override to count)
-      - scope_down_exclude_ip_set_key (string) key of an ip_prefix_sets entry. The group is skipped for
-        requests from those IPs (scope-down = NOT ip set); all other rules still apply.
-      - scope_down_exclude_ip_set_arns (list(string)) existing IP set ARNs to exclude (several are OR-ed).
-      - scope_down_statement shorthand: { not_statement = { statement = { ip_set_reference_statement = { arn = ..., ip_set_forwarded_ip_config = {...} } } } }
-        Only this exact shape is read (single IP set ARN); any other scope_down_statement content is ignored.
-      - scope_down_forwarded_ip_config (object: header_name, fallback_behavior, position) evaluate the IP
-        set against a header (e.g. CF-Connecting-IP) instead of the source IP. Use NO_MATCH so a missing
-        header means the group still inspects the request.
+      - scope_down_statement: skip the group for one IP set (scope-down = NOT ip set). Only this exact shape
+        is read; any other content is ignored:
+          not_statement.statement.ip_set_reference_statement.arn
+          not_statement.statement.ip_set_reference_statement.ip_set_forwarded_ip_config  (optional:
+            header_name, fallback_behavior, position - match a header such as X-Forwarded-For instead of
+            the source IP; use NO_MATCH so a missing header means the group still inspects the request)
   EOT
-  validation {
-    condition = alltrue([
-      for g in var.aws_managed_waf_rule_groups :
-      try(g.scope_down_exclude_ip_set_key, null) == null ||
-      contains(keys(var.ip_prefix_sets), try(g.scope_down_exclude_ip_set_key, ""))
-    ])
-    error_message = "aws_managed_waf_rule_groups: scope_down_exclude_ip_set_key must exist in ip_prefix_sets."
-  }
 }
 
 variable "custom_managed_waf_rule_groups" {
