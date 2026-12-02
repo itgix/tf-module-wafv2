@@ -68,6 +68,9 @@ variable "aws_managed_waf_rule_groups" {
       - rules_override_to_count (list of rule names to override to count)
       - scope_down_exclude_ip_set_key (string) key of an ip_prefix_sets entry. The group is skipped for
         requests from those IPs (scope-down = NOT ip set); all other rules still apply.
+      - scope_down_exclude_ip_set_arns (list(string)) existing IP set ARNs to exclude (several are OR-ed).
+      - scope_down_statement shorthand: { not_statement = { statement = { ip_set_reference_statement = { arn = ..., ip_set_forwarded_ip_config = {...} } } } }
+        Only this exact shape is read (single IP set ARN); any other scope_down_statement content is ignored.
       - scope_down_forwarded_ip_config (object: header_name, fallback_behavior, position) evaluate the IP
         set against a header (e.g. CF-Connecting-IP) instead of the source IP. Use NO_MATCH so a missing
         header means the group still inspects the request.

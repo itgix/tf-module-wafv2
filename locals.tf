@@ -2,15 +2,31 @@ locals {
   aws_managed_waf_rule_groups_for_acl = var.aws_managed_waf_rule_groups
 
   # Optional scope-down on AWS managed rule groups: the group only inspects requests that are NOT in the
-  # referenced ip_prefix_sets entry (scope_down_exclude_ip_set_key). Keyed like the rule loop in webacl.tf.
-  managed_group_scope_down = {
+  # excluded IP set(s). Sources of excluded IP set ARNs per group (combined, de-duplicated):
+  #   - scope_down_exclude_ip_set_key  -> key of an ip_prefix_sets entry (module-created sets, IPv4 and/or IPv6)
+  #   - scope_down_exclude_ip_set_arns -> list of existing IP set ARNs
+  #   - scope_down_statement.not_statement.statement.ip_set_reference_statement.arn (single ARN shorthand)
+  # Keyed like the rule loop in webacl.tf.
+  managed_group_scope_down_all = {
     for g in local.aws_managed_waf_rule_groups_for_acl : "${g.name}-${g.priority}" => {
-      ip_set_key          = g.scope_down_exclude_ip_set_key
-      forwarded_ip_config = try(g.scope_down_forwarded_ip_config, null)
-      has_v4              = length(var.ip_prefix_sets[g.scope_down_exclude_ip_set_key].ipv4_prefixes) > 0
-      has_v6              = length(var.ip_prefix_sets[g.scope_down_exclude_ip_set_key].ipv6_prefixes) > 0
+      arns = distinct(concat(
+        try(g.scope_down_exclude_ip_set_key, null) == null ? [] : compact([
+          try(aws_wafv2_ip_set.prefix_ipv4[g.scope_down_exclude_ip_set_key].arn, null),
+          try(aws_wafv2_ip_set.prefix_ipv6[g.scope_down_exclude_ip_set_key].arn, null),
+        ]),
+        try(g.scope_down_exclude_ip_set_arns, []),
+        try([g.scope_down_statement.not_statement.statement.ip_set_reference_statement.arn], []),
+      ))
+      forwarded_ip_config = try(
+        g.scope_down_forwarded_ip_config,
+        g.scope_down_statement.not_statement.statement.ip_set_reference_statement.ip_set_forwarded_ip_config,
+        null
+      )
     }
-    if try(g.scope_down_exclude_ip_set_key, null) != null
+  }
+
+  managed_group_scope_down = {
+    for k, v in local.managed_group_scope_down_all : k => v if length(v.arns) > 0
   }
 
   effective_custom_managed_waf_rule_groups_for_acl = [
