@@ -70,24 +70,52 @@ resource "aws_wafv2_web_acl" "wafv2_web_acl" {
           }
 
           # Optional: skip this group for the excluded IP sets (scope-down = NOT ip set).
-          # Input shape (single IP set):
-          #   scope_down_statement.not_statement.statement.ip_set_reference_statement.{arn, ip_set_forwarded_ip_config}
+          # Input shapes under scope_down_statement.not_statement.statement:
+          #   ip_set_reference_statement.{arn, ip_set_forwarded_ip_config}                (one IP set)
+          #   or_statement.statements[].ip_set_reference_statement.{arn, ...}             (2+ IP sets)
           dynamic "scope_down_statement" {
-            for_each = try([rule.value.scope_down_statement.not_statement.statement.ip_set_reference_statement], [])
+            for_each = try([rule.value.scope_down_statement.not_statement.statement], [])
             iterator = sd
 
             content {
               not_statement {
                 statement {
-                  ip_set_reference_statement {
-                    arn = sd.value.arn
+                  dynamic "ip_set_reference_statement" {
+                    for_each = try([sd.value.ip_set_reference_statement], [])
+                    content {
+                      arn = ip_set_reference_statement.value.arn
 
-                    dynamic "ip_set_forwarded_ip_config" {
-                      for_each = try([sd.value.ip_set_forwarded_ip_config], [])
-                      content {
-                        header_name       = ip_set_forwarded_ip_config.value.header_name
-                        fallback_behavior = ip_set_forwarded_ip_config.value.fallback_behavior
-                        position          = ip_set_forwarded_ip_config.value.position
+                      dynamic "ip_set_forwarded_ip_config" {
+                        for_each = try([ip_set_reference_statement.value.ip_set_forwarded_ip_config], [])
+                        content {
+                          header_name       = ip_set_forwarded_ip_config.value.header_name
+                          fallback_behavior = ip_set_forwarded_ip_config.value.fallback_behavior
+                          position          = ip_set_forwarded_ip_config.value.position
+                        }
+                      }
+                    }
+                  }
+
+                  dynamic "or_statement" {
+                    for_each = try([sd.value.or_statement.statements], [])
+                    content {
+                      dynamic "statement" {
+                        for_each = or_statement.value
+                        iterator = or_branch
+                        content {
+                          ip_set_reference_statement {
+                            arn = or_branch.value.ip_set_reference_statement.arn
+
+                            dynamic "ip_set_forwarded_ip_config" {
+                              for_each = try([or_branch.value.ip_set_reference_statement.ip_set_forwarded_ip_config], [])
+                              content {
+                                header_name       = ip_set_forwarded_ip_config.value.header_name
+                                fallback_behavior = ip_set_forwarded_ip_config.value.fallback_behavior
+                                position          = ip_set_forwarded_ip_config.value.position
+                              }
+                            }
+                          }
+                        }
                       }
                     }
                   }
