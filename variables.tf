@@ -66,10 +66,15 @@ variable "aws_managed_waf_rule_groups" {
     AWS managed rule groups. Each element: name, priority, action ("none" or "count"); optional:
       - inspection_level / enable_machine_learning (AWSManagedRulesBotControlRuleSet only)
       - rules_override_to_count (list of rule names to override to count)
-      - scope_down_statement: skip the group for one or more IP sets (scope-down = NOT ip set). Only these
-        shapes are read; any other content is ignored:
+      - scope_down_statement: skip the group for IP sets, headers or user agents (scope-down = NOT match). Only
+        these shapes are read; any other content is ignored:
           not_statement.statement.ip_set_reference_statement.arn                 (one IP set)
-          not_statement.statement.or_statement.statements[].ip_set_reference_statement.arn   (2+ IP sets)
+          not_statement.statement.byte_match_statement                           (one header / user-agent)
+          not_statement.statement.or_statement.statements[]                      (skip if ANY condition matches; each element is
+            { ip_set_reference_statement = {...} } or { byte_match_statement = {...} })
+          byte_match_statement: search_string, positional_constraint (EXACTLY, STARTS_WITH, ENDS_WITH, CONTAINS,
+            CONTAINS_WORD), field_to_match.single_header.name (e.g. "user-agent", "x-api-key"), and optional
+            text_transformation list (default [{ priority = 0, type = "NONE" }])
           ip_set_forwarded_ip_config  (optional, per ip_set_reference_statement:
             header_name, fallback_behavior, position - match a header such as X-Forwarded-For instead of
             the source IP; use NO_MATCH so a missing header means the group still inspects the request)

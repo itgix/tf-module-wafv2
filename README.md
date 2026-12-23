@@ -96,6 +96,38 @@ aws_managed_waf_rule_groups:
               position: FIRST
 ```
 
+Header and user-agent exemptions use a `byte_match_statement` (`search_string`, `positional_constraint`, `field_to_match.single_header.name`, optional `text_transformation`, default `NONE`). It can stand alone under `not_statement.statement`, or be mixed with IP sets as `or_statement.statements[]` entries (each entry is either `ip_set_reference_statement` or `byte_match_statement`). Header names are lowercased by the module. Headers and user agents are client-controlled and spoofable, so use a secret header value rather than a public user agent where the exemption matters.
+
+Example: skip the group for one user agent, one API key header, or one IP set.
+
+```yaml
+aws_managed_waf_rule_groups:
+  - name: AWSManagedRulesCommonRuleSet
+    priority: 2
+    action: none
+    scope_down_statement:
+      not_statement:
+        statement:
+          or_statement:
+            statements:
+              - byte_match_statement:
+                  search_string: MyMonitoringAgent/1.0
+                  positional_constraint: EXACTLY
+                  field_to_match:
+                    single_header:
+                      name: user-agent
+              - byte_match_statement:
+                  search_string: <secret-value>
+                  positional_constraint: EXACTLY
+                  field_to_match:
+                    single_header:
+                      name: x-internal-token
+              - ip_set_reference_statement:
+                  arn: arn:aws:wafv2:us-east-1:<accound_id>:global/ipset/payment-providers/<id>
+```
+
+Conditions in an `or_statement` are alternatives: matching any one skips the group. AND combinations are not supported.
+
 ### Custom managed rule groups (ARNs)
 
 Use `custom_managed_waf_rule_groups` to attach rule groups you already created in WAF. Each object needs `name`, `priority`, `action` (`none` or `count`), `rule_group_arn`, and `rules_override_to_count` (can be `[]`). The module keeps only ARNs that match the current `web_acl_scope` (global vs regional).
